@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>BCC — агент проверки требований</title>
+<style>
+:root{--g:#007B4B;--g-dark:#005C38;--g-soft:#E6F4EE;--gold:#D4AF37;--bg:#F2F5F4;--card:#fff;--muted:#EAEFED;--text:#18231E;--sub:#5B6B64;--line:#DCE5E1;--ease:cubic-bezier(.22,1,.36,1);--red:#B3261E;--amb:#9A6700}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;background:var(--bg);color:var(--text);display:flex;padding:16px;gap:16px}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+:focus-visible{outline:2px solid var(--g);outline-offset:2px}
+.nav{position:relative;flex-shrink:0;width:232px;display:flex;flex-direction:column;padding:10px;border:1px solid var(--line);border-radius:20px;background:var(--card);transition:width .3s var(--ease)}
+.nav.closed{width:68px}
+.brand{display:flex;align-items:center;gap:12px;height:48px;padding:0 6px;overflow:hidden}
+.badge{flex-shrink:0;width:34px;height:34px;border-radius:10px;background:var(--g);color:#fff;font-weight:800;font-size:13px;display:grid;place-items:center;border:2px solid var(--gold)}
+.lbl{white-space:nowrap;transition:opacity .2s .1s;opacity:1}
+.closed .lbl{opacity:0;transition-delay:0s}
+.brand b{font-size:14px;display:block}.brand small{font-size:11px;color:var(--sub)}
+.items{position:relative;margin-top:14px;flex:1;list-style:none}
+.pill{position:absolute;inset:0 0 auto 0;height:44px;border-radius:12px;background:var(--g-soft);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--g) 30%,transparent);transition:transform .3s var(--ease)}
+.items li{height:48px}
+.item{position:relative;display:flex;align-items:center;gap:12px;width:100%;height:44px;padding:0 13px;border-radius:12px;overflow:hidden;font-size:14px;font-weight:600;color:var(--sub)}
+.item:hover,.item[aria-current=page]{color:var(--g)}
+.ico{width:20px;height:20px;flex-shrink:0;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.toggle{display:flex;align-items:center;gap:12px;height:42px;padding:0 13px;border-radius:12px;color:var(--sub);font-size:13px;font-weight:600;overflow:hidden}
+.toggle:hover{background:var(--muted);color:var(--text)}
+.toggle .ico{transition:transform .3s}.closed .toggle .ico{transform:rotate(180deg)}
+main{flex:1;min-width:0;display:flex;flex-direction:column;border:1px solid var(--line);border-radius:20px;background:var(--card);overflow:hidden}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 24px;border-bottom:1px solid var(--line)}
+.top h1{font-size:20px;font-weight:800;letter-spacing:-.02em}.top p{font-size:13px;color:var(--sub);margin-top:2px}
+.status{padding:6px 12px;border-radius:999px;background:var(--g-soft);color:var(--g);font-size:12px;font-weight:700;white-space:nowrap}
+.view{display:none;flex:1;min-height:0;overflow-y:auto;padding:24px;animation:in .32s var(--ease)}
+.view.on{display:block}
+@keyframes in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+textarea{width:100%;min-height:200px;resize:vertical;padding:14px 16px;border-radius:14px;border:1px solid var(--line);background:var(--bg);color:var(--text);font:inherit;font-size:14px;line-height:1.55}
+textarea:focus{outline:2px solid var(--g);border-color:transparent}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.btn{padding:9px 16px;border-radius:12px;border:1px solid var(--line);font-size:13.5px;font-weight:700;transition:.15s}
+.btn:hover{border-color:var(--g);color:var(--g);background:var(--g-soft)}
+.btn.p{background:var(--g);border-color:var(--g);color:#fff}.btn.p:hover{background:var(--g-dark);color:#fff}
+.note{font-size:13px;color:var(--sub);margin-bottom:10px;line-height:1.5}
+.warn{padding:10px 14px;border-radius:12px;background:#FFF4E0;color:var(--amb);font-size:13px;margin-bottom:10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:18px 0}
+.card{--x:-300px;--y:-300px;position:relative;isolation:isolate;padding:16px;border:1px solid var(--line);border-radius:18px;background:var(--card);overflow:hidden}
+.card::before{content:"";position:absolute;inset:0;z-index:-1;opacity:0;transition:opacity .3s;background:radial-gradient(180px circle at var(--x) var(--y),color-mix(in srgb,var(--g) 14%,transparent),transparent)}
+.card::after{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;opacity:0;transition:opacity .3s;pointer-events:none;background:radial-gradient(160px circle at var(--x) var(--y),var(--g),transparent);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude}
+@media (hover:hover){.card:hover::before,.card:hover::after{opacity:1}}
+.card h3{font-size:14px;margin-bottom:4px}.card p{font-size:12.5px;line-height:1.5;color:var(--sub)}
+.big{font-size:34px;font-weight:800;letter-spacing:-.03em;color:var(--g)}.big.r{color:var(--red)}
+.verdict{padding:16px 18px;border-radius:16px;margin-bottom:16px;font-size:14px;line-height:1.55;border:1px solid var(--line)}
+.verdict.ok{background:var(--g-soft);border-color:#CBE5D9}.verdict.no{background:#FDECEA;border-color:#F4C7C3}
+.req{border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:10px}
+.req.bad{border-left:4px solid var(--red)}.req.good{border-left:4px solid var(--g)}
+.req h4{font-size:13px;color:var(--sub);margin-bottom:6px}.req q{display:block;font-size:14px;margin-bottom:8px;quotes:none}
+.iss{font-size:13px;line-height:1.5;margin-top:6px}
+.tag{display:inline-block;padding:1px 8px;border-radius:6px;font-size:11px;font-weight:800;margin-right:6px;color:#fff}
+.tag.k{background:var(--red)}.tag.v{background:#C77700}.tag.z{background:#6B7B74}
+h2.s{font-size:15px;margin:20px 0 10px}
+.h{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:12px 14px;border:1px solid var(--line);border-radius:14px;margin-bottom:8px;font-size:13.5px}
+.h small{display:block;color:var(--sub);margin-top:2px}
+@media (max-width:720px){
+ body{padding:8px;gap:8px;flex-direction:column-reverse}
+ .nav,.nav.closed{width:100%;flex-direction:row;padding:6px}
+ .brand,.toggle,.pill,.nav .lbl{display:none}.items{margin:0;display:flex;gap:4px}.items li{flex:1}
+ .item{justify-content:center;padding:0}.item[aria-current=page]{background:var(--g-soft)}
+ .top{padding:14px 16px}.view{padding:16px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+dialog{margin:auto;border:1px solid var(--line);border-radius:20px;padding:22px;width:min(480px,92vw);background:var(--card);color:var(--text)}
+dialog::backdrop{background:rgba(0,0,0,.35)}
+dialog h2{font-size:17px;margin-bottom:4px}
+dialog label{display:block;font-size:12.5px;font-weight:700;color:var(--sub);margin:12px 0 4px}
+dialog input{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text);font:inherit;font-size:14px}
+.dm{font-size:13px;margin-top:10px;min-height:18px;line-height:1.5}
+.warn.i{background:var(--g-soft);color:var(--g-dark)}
+[hidden]{display:none!important}
+.top{flex-wrap:wrap}
+.lang{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.lang button{padding:6px 10px;font-size:12px;font-weight:800;color:var(--sub)}
+.lang button.on{background:var(--g);color:#fff}
+#repbody{margin-top:8px}
+.has-rep textarea{min-height:70px}
+@media print{html,body{height:auto}body{display:block;padding:0;background:#fff}.nav,.top,#v-check>*:not(#repbody),#v-report>*:not(#repbody){display:none!important}main{border:0;display:block;overflow:visible}.view{display:none!important}#v-check,#v-report{display:block!important;padding:0;overflow:visible}}
+</style>
+</head>
+<body>
+<nav class="nav" id="nav" aria-label="Меню">
+  <div class="brand"><span class="badge" aria-hidden="true">BCC</span><span class="lbl"><b>Агент требований</b><small>Офлайн + ИИ</small></span></div>
+  <ul class="items">
+    <span class="pill" id="pill" aria-hidden="true"></span>
+    <li><button class="item" data-view="check" title="Проверка"><svg class="ico" viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><span class="lbl">Проверка</span></button></li>
+    <li><button class="item" data-view="report" title="Отчёт"><svg class="ico" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8"/></svg><span class="lbl">Отчёт</span></button></li>
+    <li><button class="item" data-view="history" title="История"><svg class="ico" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></svg><span class="lbl">История</span></button></li>
+    <li><button class="item" data-view="criteria" title="Критерии"><svg class="ico" viewBox="0 0 24 24"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/></svg><span class="lbl">Критерии</span></button></li>
+  </ul>
+  <button class="toggle" id="toggle" aria-expanded="true" aria-label="Свернуть меню"><svg class="ico" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg><span class="lbl">Свернуть</span></button>
+</nav>
+
+<main>
+  <header class="top"><div><h1 id="title"></h1><p id="sub"></p></div><div class="row"><div class="lang" id="lang"><button data-l="kk">ҚАЗ</button><button data-l="ru">РУС</button><button data-l="en">ENG</button></div><span class="status" id="mode"></span><button class="btn" id="cfg">API настройки</button></div></header>
+
+  <section class="view" id="v-check">
+    <div id="warn"></div>
+    <p class="note">Прикрепите документ (PDF, DOCX, TXT, фото): проверка и отчёт запустятся сами. Или вставьте текст и нажмите «Проверить».</p>
+    <textarea id="text" placeholder="Вставьте текст требований или напишите «проверь документ»…" aria-label="Текст требований"></textarea>
+    <div class="row">
+      <button class="btn p" id="run">Проверить</button>
+      <button class="btn" id="load">Прикрепить файл</button>
+      
+      <button class="btn" id="clear">Очистить</button>
+      <input type="file" id="file" accept=".txt,.md,.csv,.pdf,.docx,.jpg,.jpeg,.png" hidden />
+    </div>
+    <div id="result"></div>
+    <div id="repbody"></div>
+    <div class="row rbar" id="repbar" hidden>
+      <b class="dlt" style="flex-basis:100%">4. Скачать отчёт</b>
+      <button class="btn p" id="rmd">Скачать .md</button><button class="btn" id="rhtml">Скачать .html</button>
+      <button class="btn" id="rdoc">Скачать .doc (Word)</button><button class="btn" id="rpdf">Печать / PDF</button><button class="btn" id="rcp">Копировать текст</button>
+      <select id="dlang" class="btn" title="Язык скачиваемого файла"><option value="kk">Қазақша</option><option value="ru">Русский</option><option value="en">English</option></select>
+    </div>
+  </section>
+
+  <section class="view" id="v-report">
+    <p class="note" id="norep">Отчёта пока нет. Проведите проверку на вкладке «Проверка», и он появится здесь.</p>
+  </section>
+
+  <section class="view" id="v-history">
+    <div class="row" style="margin-top:0">
+      <button class="btn" id="exp">Экспорт JSON</button>
+      <button class="btn" id="imp">Импорт JSON</button>
+      <button class="btn" id="wipe">Очистить историю</button>
+      <button class="btn" id="elog">Журнал ошибок</button>
+      <input type="file" id="impfile" accept=".json" hidden />
+    </div>
+    <div id="hist"></div>
+  </section>
+
+  <section class="view" id="v-criteria">
+    <p class="note">Правила проверки основаны на свойствах качественного требования из ISO/IEC/IEEE 29148:2018 (п. 5.2.5–5.2.6) и IEEE 830-1998 (п. 4.3).</p>
+    <div class="grid" id="crit"></div>
+    <p class="warn">Это анализатор правил: он находит формальные дефекты (расплывчатые слова, TBD, дубли, несколько обязательств в одном требовании). Смысловые противоречия он ловит только эвристикой, поэтому итог стоит перепроверить глазами.</p>
+  </section>
+</main>
+
+<dialog id="dlg">
+  <h2>API настройки</h2>
+  <p class="note">Ключ хранится только в этом браузере (localStorage). Без ключа работает локальный демо-режим.</p>
+  <label for="k">Gemini API Key</label><input id="k" type="password" autocomplete="off" placeholder="AIza…" />
+  <label for="m">Модель</label><input id="m" list="ml" placeholder="gemini-3.5-flash-lite" /><datalist id="ml"><option value="gemini-3.5-flash-lite"><option value="gemini-3.8-flash"><option value="gemini-4-hydrogen"><option value="gemini-3.6-flash"></datalist>
+  <label for="su">Supabase URL (необязательно)</label><input id="su" placeholder="https://xxxx.supabase.co" />
+  <label for="sk">Supabase anon key (необязательно)</label><input id="sk" type="password" autocomplete="off" />
+  <div class="dm" id="dm"></div>
+  <div class="row"><button class="btn" id="tk">Проверить ключ</button><button class="btn p" id="sv">Сохранить</button><button class="btn" id="dx">Удалить ключ</button><button class="btn" id="cl">Закрыть</button></div>
+</dialog>
+
+<script>
+/* ===== КОНФИГ: вставьте данные Supabase сюда (или в «API настройки») ===== */
+const CONFIG = { SUPABASE_URL: "", SUPABASE_ANON_KEY: "" };
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+};
+
+/* ---------- Правила ---------- */
+const WEAK = ["быстр","удобн","эффективн","надёжн","надежн","гибк","достаточн","приемлем","по возможности","при необходимости","и т.д","и т.п","etc","некотор","максимальн","минимальн","как можно","оптимальн","современн","простой","простое","интуитивн","безопасн","user-friendly","fast","easy","appropriate","adequate","as possible","flexible","robust","quickly","жылдам","ыңғайлы","тиімді","сенімді","икемді","жеткілікті","қолайлы","және т.б","барынша","оңтайлы","қазіргі заманғы","қарапайым","түсінікті","қауіпсіз"];
+const TBD = /tbd|todo|\?\?\?|кейін анықта|нақтыла|будет (?:определ|уточн)|уточнит|в дальнейшем|позже/i;
+const TECH = /postgres|mysql|oracle|mongodb|react|angular|vue|java\b|python|docker|kubernetes|aws|azure|redis|kafka|graphql/i;
+const MODAL = /долж(?:ен|на|но|ны)|обязан|необходимо|тиіс|қажет|міндетті|shall|must/i;
+const SOFT = /может|могут|желательно|рекомендуется|мүмкін|қалауынша|ұсынылады|should|may\b|could/i;
+const NEG = /(^|\s)не(\s|$)|нельзя|запрещ|емес|болмауы|тыйым|never|must not/i;
+const ID_RE = /^\s*(?:[-*•]\s*)?((?:[A-Za-zА-Яа-я]{1,8}[-_]?\d+(?:[.\-]\d+)*)|(?:\d+(?:\.\d+)+)|(?:\d+[.)]))\s+(.*)$/;
+
+function extract(text) {
+  const out = [];
+  text.split(/\r?\n/).forEach((raw) => {
+    let line = raw.trim();
+    if (!line || (/^#/.test(line) && !MODAL.test(line))) return;
+    let id = null;
+    const m = line.match(ID_RE);
+    if (m) { id = m[1].replace(/[.)]$/, ""); line = m[2].trim(); } else line = line.replace(/^[-*•]\s+/, "");
+    if (MODAL.test(line) || SOFT.test(line) || (id && line.length > 15)) out.push({ doc_id: id, quote: line });
+  });
+  if (!out.length) out.fb = true;
+  if (out.fb) text.split(/\r?\n|(?<=[.!?])\s+/).map((x) => x.trim().replace(/^[-*•\d.)\s]+/, "")).filter((x) => x.split(/\s+/).length >= 3).forEach((x) => out.push({ doc_id: null, quote: x }));
+  out.forEach((r, i) => (r.id = "R-" + String(i + 1).padStart(3, "0")));
+  return out;
+}
+
+function check(r, fb) {
+  const t = r.quote, l = t.toLowerCase(), issues = [];
+  const add = (sev, crit, problem, fix, a) => issues.push({ sev, crit, problem, fix, a });
+  const words = t.split(/\s+/).length, hasNum = /\d/.test(t);
+  const weak = WEAK.filter((w) => l.includes(w));
+  if (weak.length) add(hasNum ? "важно" : "критично", "Однозначность и проверяемость", "Слова «{0}» не имеют измеримого смысла", "Заменить порогом: число, единица, условие", [weak.join("», «")]);
+  if (TBD.test(t)) add("критично", "Полнота", "Требование не завершено (TBD, «уточнить», «позже»)", "Определить значение или убрать требование до уточнения");
+  if (!fb && !MODAL.test(t)) add(SOFT.test(t) ? "важно" : "замечание", "Обязательность", SOFT.test(t) ? "Необязательная формулировка («может», «желательно», «should»)" : "Нет глагола обязательности («должен», «shall»)", "Писать «система должна …» или явно пометить как желаемое");
+  if ((t.match(new RegExp(MODAL.source, "gi")) || []).length > 1 || /а также|\band also\b/i.test(t)) add("замечание", "Атомарность", "В одной формулировке несколько обязательств", "Разбить на отдельные требования");
+  const tech = t.match(TECH);
+  if (tech) add("замечание", "Необходимость", "Зафиксировано проектное решение «{0}», а не потребность", "Описать, что нужно, без выбора технологии", [tech[0]]);
+  if (words > 40) add("замечание", "Ясность", "Слишком длинная формулировка ({0} слов)", "Сократить и разбить на части", [words]);
+  return issues;
+}
+
+const tok = (s) => new Set(s.toLowerCase().replace(/[^a-zа-яё0-9\s]/gi, " ").split(/\s+/).filter((w) => w.length > 3));
+const jac = (a, b) => { let i = 0; a.forEach((x) => b.has(x) && i++); return i / (a.size + b.size - i || 1); };
+const nums = (r) => (r.quote.match(/\d+(?:[.,]\d+)?/g) || []).join(",");
+
+function checkSet(reqs) {
+  const issues = [], T = reqs.map((r) => tok(r.quote));
+  for (let i = 0; i < reqs.length; i++) for (let j = i + 1; j < reqs.length; j++) {
+    const s = jac(T[i], T[j]), a = reqs[i], b = reqs[j], refs = [a.id, b.id];
+    if (s >= 0.7) issues.push({ type: "Дублирование", refs, problem: "Требования почти совпадают по смыслу", fix: "Оставить одно" });
+    else if (s >= 0.4) {
+      if (nums(a) && nums(b) && nums(a) !== nums(b)) issues.push({ type: "Противоречие", refs, problem: "Похожие требования с разными числами ({0} и {1})", a: [nums(a), nums(b)], fix: "Согласовать значения" });
+      else if (NEG.test(a.quote) !== NEG.test(b.quote)) issues.push({ type: "Противоречие", refs, problem: "Похожие требования, одно из них с отрицанием", fix: "Проверить, что они не исключают друг друга" });
+    }
+  }
+  const seen = {};
+  reqs.forEach((r) => { if (r.doc_id) (seen[r.doc_id] = seen[r.doc_id] || []).push(r.id); });
+  Object.entries(seen).forEach(([k, v]) => v.length > 1 && issues.push({ type: "Прослеживаемость", refs: v, problem: "Идентификатор «{0}» повторяется", a: [k], fix: "Сделать идентификаторы уникальными" }));
+  if (reqs.length && reqs.every((r) => !r.doc_id)) issues.push({ type: "Прослеживаемость", refs: [], problem: "В документе нет идентификаторов требований", fix: "Пронумеровать требования (FR-1, FR-2 …)" });
+  return issues;
+}
+
+function analyze(text, name) {
+  const reqs = extract(text);
+  reqs.forEach((r) => (r.issues = check(r, reqs.fb)));
+  const set = checkSet(reqs), crit = [];
+  reqs.forEach((r) => r.issues.filter((i) => i.sev === "критично").forEach((i) => crit.push({ id: r.id, ...i })));
+  const hard = set.filter((s) => s.type === "Противоречие");
+  const priority = [...crit.slice(0, 3).map((c) => ({ p: c.id, fix: c.fix })), ...hard.slice(0, 2).map((h) => ({ p: h.refs.join(", "), fix: h.fix }))];
+  return { name, date: new Date().toLocaleString("ru-RU"), reqs, set, crit, bad: reqs.filter((r) => r.issues.length).length,
+           can: reqs.length > 0 && !crit.length && !hard.length, priority };
+}
+
+/* ---------- Интерфейс ---------- */
+const titles = { check: ["Проверка требований", "Вставьте текст или загрузите файл"], report: ["Отчёт о проверке", "Скачайте, распечатайте или сохраните в PDF"], report: ["Отчёт о проверке", "Последний отчёт: скачайте или распечатайте"], history: ["История", "Сохранена в этом браузере"], criteria: ["Критерии", "По чему идёт проверка"] };
+const order = ["check", "report", "history", "criteria"];
+function show(v) {
+  document.querySelectorAll(".view").forEach((s) => s.classList.toggle("on", s.id === "v-" + v));
+  document.querySelectorAll(".item").forEach((b) => { if (b.dataset.view === v) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); });
+  $("pill").style.transform = "translateY(" + (order.indexOf(v) * 48 + 2) + "px)";
+  curView = v; (v === "report" ? $("v-report") : $("v-check")).append($("repbody"), $("repbar")); $("title").textContent = T(titles[v][0]); $("sub").textContent = T(titles[v][1]);
+  if (v === "history") renderHist();
+}
+document.querySelectorAll(".item").forEach((b) => b.addEventListener("click", () => show(b.dataset.view)));
+$("toggle").addEventListener("click", () => { const n = $("nav"); n.classList.toggle("closed"); $("toggle").setAttribute("aria-expanded", String(!n.classList.contains("closed"))); });
+
+function glow(root) { root.querySelectorAll(".card").forEach((c) => c.addEventListener("mousemove", (e) => { const r = c.getBoundingClientRect(); c.style.setProperty("--x", e.clientX - r.left + "px"); c.style.setProperty("--y", e.clientY - r.top + "px"); })); }
+
+const CRIT = [["Однозначность","Одно требование — одно толкование. Ищем слова вроде «быстро», «удобно», «по возможности»."],["Проверяемость","Есть число, порог или условие, по которому можно подтвердить выполнение."],["Полнота","Нет TBD, «уточнить» и «позже»."],["Атомарность","Одно обязательство на формулировку."],["Непротиворечивость","Похожие требования не спорят: разные числа, «да» и «нет»."],["Необходимость","Описана потребность, а не выбор технологии."],["Прослеживаемость","У каждого требования свой идентификатор."]];
+const renderCrit = () => { $("crit").innerHTML = CRIT.map(([h, p]) => `<article class="card"><h3>${T(h)}</h3><p>${T(p)}</p></article>`).join(""); glow($("crit")); };
+glow($("crit"));
+
+let current = null, docName = store.get("bcc.name", "Вставленный текст");
+$("text").value = store.get("bcc.draft", "");
+$("text").addEventListener("input", () => store.set("bcc.draft", $("text").value));
+
+function render(r) {
+  const tag = { "критично": "k", "важно": "v", "замечание": "z" };
+  $("result").innerHTML =
+    `<div class="grid"><article class="card"><div class="big">${r.reqs.length}</div><p>требований найдено</p></article>
+     <article class="card"><div class="big ${r.bad ? "r" : ""}">${r.bad}</div><p>с нарушениями</p></article>
+     <article class="card"><div class="big ${r.crit.length ? "r" : ""}">${r.crit.length}</div><p>критичных дефектов</p></article></div>
+     <div class="verdict ${r.can ? "ok" : "no"}"><b>${r.can ? "Разработку начинать можно." : "Без доработки начинать нельзя."}</b>${r.reqs.length ? "" : " Требования в тексте не найдены: нужны формулировки с «должен», «shall» или идентификаторы."}${r.priority.length ? "<br>В первую очередь: " + r.priority.map(esc).join("; ") : ""}</div>
+     <div class="row" style="margin-top:0"><button class="btn p" id="op">Открыть полный отчёт</button> <button class="btn" id="dl">Скачать .md</button></div>
+     <h2 class="s">Проверка набора</h2>` +
+    (r.set.length ? r.set.map((s) => `<div class="req bad"><h4>${esc(s.type)} · ${esc(s.refs.join(", ") || "весь документ")}</h4><div class="iss">${esc(s.problem)}. <i>${esc(s.fix)}</i></div></div>`).join("") : `<div class="req good"><div class="iss">Дефектов на уровне набора не найдено.</div></div>`) +
+    `<h2 class="s">Проверка каждого требования</h2>` +
+    r.reqs.map((q) => `<div class="req ${q.issues.length ? "bad" : "good"}"><h4>${q.id}${q.doc_id ? " · " + esc(q.doc_id) : ""}</h4><q>${esc(q.quote)}</q>${q.issues.map((i) => `<div class="iss"><span class="tag ${tag[i.sev]}">${i.sev}</span><b>${esc(i.crit)}:</b> ${esc(i.problem)}. <i>${esc(i.fix)}</i></div>`).join("") || '<div class="iss">Замечаний нет.</div>'}</div>`).join("");
+  glow($("result"));
+  $("dl").onclick = () => download(toMd(r), "report.md", "text/markdown");
+  $("op").onclick = () => $("repbody").scrollIntoView({ behavior: "smooth" });
+}
+
+function download(content, name, type) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([content], { type: type + ";charset=utf-8" }));
+  a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+$("run").onclick = () => {
+  const text = $("text").value.trim();
+  if (!text) { $("warn").innerHTML = '<div class="warn">Сначала вставьте текст или загрузите файл.</div>'; return; }
+  $("warn").innerHTML = "";
+  current = analyze(text, docName);
+  render(current);
+  const h = store.get("bcc.history", []);
+  h.unshift({ id: Date.now(), name: current.name, date: current.date, total: current.reqs.length, bad: current.bad, crit: current.crit.length, md: toMd(current) });
+  store.set("bcc.history", h.slice(0, 30));
+  show("report");
+};
+$("load").onclick = () => $("file").click();
+$("file").onchange = (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  if (/\.(pdf|docx)$/i.test(f.name)) { $("warn").innerHTML = '<div class="warn">PDF и DOCX без внешних библиотек офлайн не читаются. Откройте файл, скопируйте текст и вставьте его в поле выше.</div>'; e.target.value = ""; return; }
+  const fr = new FileReader();
+  fr.onload = () => { $("text").value = fr.result; docName = f.name; store.set("bcc.draft", fr.result); store.set("bcc.name", f.name); $("warn").innerHTML = ""; };
+  fr.readAsText(f, "utf-8"); e.target.value = "";
+};
+$("clear").onclick = () => { $("text").value = ""; docName = "Вставленный текст"; store.set("bcc.draft", ""); store.set("bcc.name", docName); $("result").innerHTML = ""; $("warn").innerHTML = ""; $("repbar").hidden = true; $("repbody").innerHTML = ""; curRep = null; lastDoc = null; $("v-check").classList.remove("has-rep"); $("norep").hidden = false; };
+
+$("exp").onclick = () => download(JSON.stringify(store.get("bcc.history", []), null, 2), "bcc-history.json", "application/json");
+$("imp").onclick = () => $("impfile").click();
+$("impfile").onchange = (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  const fr = new FileReader();
+  fr.onload = () => { try { const d = JSON.parse(fr.result); if (!Array.isArray(d)) throw 0; const old = store.get("bcc.history", []); const ids = new Set(old.map((i) => i.id)); store.set("bcc.history", [...old, ...d.filter((i) => i && i.id && i.md && !ids.has(i.id))].slice(0, 100)); renderHist(); } catch { alert(T("Не удалось прочитать JSON: нужен файл, выгруженный из этой страницы.")); } };
+  fr.readAsText(f); e.target.value = "";
+};
+$("wipe").onclick = () => { if (confirm(T("Удалить всю историю на этом устройстве?"))) { store.set("bcc.history", []); renderHist(); } };
+
+/* ===== Ошибки, файлы, Gemini, Supabase ===== */
+class UE extends Error { constructor(t, h) { super(t); this.hint = h || ""; } }
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const LIMIT = 120000;
+
+const sb = {
+  cfg() { const s = store.get("bcc.sb", {}); return { url: (s.url || CONFIG.SUPABASE_URL || "").replace(/\/$/, ""), key: s.key || CONFIG.SUPABASE_ANON_KEY || "" }; },
+  on() { const c = this.cfg(); return !!(c.url && c.key); },
+  async push(table, row) {
+    if (!this.on()) return false;
+    const c = this.cfg();
+    try { const r = await fetch(c.url + "/rest/v1/" + table, { method: "POST", headers: { apikey: c.key, Authorization: "Bearer " + c.key, "Content-Type": "application/json", Prefer: "return=minimal" }, body: JSON.stringify(row) }); return r.ok; } catch { return false; }
+  }
+};
+async function sync(table, row) { if (!sb.on()) return; if (!(await sb.push(table, row))) store.set("bcc.queue", [...store.get("bcc.queue", []), { table, row }].slice(-200)); }
+async function flush() {
+  if (!sb.on() || !navigator.onLine) return;
+  const left = [];
+  for (const it of store.get("bcc.queue", [])) if (!(await sb.push(it.table, it.row))) left.push(it);
+  store.set("bcc.queue", left);
+}
+function logErr(kind, message, file) {
+  const l = store.get("bcc.errors", []); l.unshift({ at: new Date().toISOString(), kind, message, file: file || "" });
+  store.set("bcc.errors", l.slice(0, 100)); sync("error_logs", { kind, message, file_name: file || "" });
+}
+function badge() { $("mode").textContent = T(store.get("bcc.key", "") ? "ИИ: Gemini" : "Демо-режим") + " · " + (sb.on() ? "Supabase" : T("история на устройстве")); }
+function setBusy(m) { $("warn").innerHTML = m ? '<div class="warn i">' + esc(T(m)) + "</div>" : ""; }
+function fail(err, file, extra) {
+  const ue = err instanceof UE, t = ue ? err.message : "Что-то пошло не так", h = ue ? err.hint : String((err && err.message) || err || "").slice(0, 160);
+  logErr(ue ? "user" : "bug", t + (h ? " — " + h : ""), file);
+  $("warn").innerHTML = '<div class="warn"><b>' + esc(T(t)) + "</b>" + (h ? "<br>" + esc(T(h)) : "") + (extra ? "<br>" + esc(T(extra)) : "") + "</div>";
+}
+addEventListener("error", (e) => fail(new Error("Ошибка интерфейса. Обновите страницу, текст сохранён. " + (e.message || ""))));
+addEventListener("unhandledrejection", (e) => fail(e.reason));
+
+function apiErr(status, msg) {
+  msg = msg || "";
+  if (/expired/i.test(msg)) return new UE("Ключ Gemini просрочен", "Создайте новый ключ в Google AI Studio и вставьте его в «API настройки».");
+  if (status === 400 && /api key/i.test(msg)) return new UE("Ключ Gemini не подошёл", "Проверьте, что скопировали ключ целиком, без пробелов и кавычек.");
+  if (/token|too large|exceed|size/i.test(msg) || status === 413) return new UE("Документ слишком большой для модели", "Разделите документ на части или выберите модель с большим контекстом.");
+  if (status === 401 || status === 403) return new UE("У ключа нет доступа", "Проверьте ограничения ключа и регион. В Google AI Studio ключ должен быть создан для Gemini API.");
+  if (status === 404) return new UE("Модель «" + store.get("bcc.model", "") + "» не найдена", "Выберите другую модель в «API настройки».");
+  return new UE("Gemini вернул ошибку", msg.slice(0, 160));
+}
+
+async function gem(parts, json) {
+  const k = store.get("bcc.key", "");
+  if (!k) throw new UE("API-ключ не введён", "Откройте «API настройки» и вставьте ключ Gemini.");
+  if (!navigator.onLine) throw new UE("Нет интернета", "Подключитесь к сети и повторите.");
+  const model = store.get("bcc.model", "gemini-3.5-flash-lite");
+  for (let a = 0; a < 3; a++) {
+    const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 120000);
+    let r;
+    try {
+      r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent", { method: "POST", signal: ac.signal, headers: { "Content-Type": "application/json", "x-goog-api-key": k }, body: JSON.stringify({ contents: [{ parts }], generationConfig: Object.assign({ temperature: 0.2 }, json ? { responseMimeType: "application/json" } : {}) }) });
+    } catch (e) {
+      throw e.name === "AbortError" ? new UE("Gemini отвечает слишком долго", "Документ большой или сервис перегружен. Повторите позже.") : new UE("Нет связи с Gemini", "Проверьте интернет, VPN и блокировщики.");
+    } finally { clearTimeout(tm); }
+    if (r.status === 429 || r.status === 503) {
+      if (a < 2) { setBusy("Сервис занят, повтор через " + 8 * (a + 1) + " с…"); await sleep(8000 * (a + 1)); continue; }
+      throw new UE(r.status === 429 ? "Превышен лимит запросов Gemini" : "Gemini перегружен", "Подождите минуту и повторите. На бесплатном тарифе лимиты ниже.");
+    }
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw apiErr(r.status, d.error && d.error.message);
+    const c = d.candidates && d.candidates[0], tx = c && c.content && c.content.parts && c.content.parts.map((p) => p.text || "").join("");
+    if (!tx) throw new UE("Gemini не вернул ответ", "Сработал фильтр безопасности или документ слишком большой. Попробуйте другой фрагмент.");
+    return tx;
+  }
+}
+
+function sniff(u) {
+  const h = (i) => u[i];
+  if (h(0) === 0x25 && h(1) === 0x50 && h(2) === 0x44 && h(3) === 0x46) return "pdf";
+  if (h(0) === 0x89 && h(1) === 0x50 && h(2) === 0x4e && h(3) === 0x47) return "png";
+  if (h(0) === 0xff && h(1) === 0xd8 && h(2) === 0xff) return "jpg";
+  if (h(0) === 0x50 && h(1) === 0x4b && h(2) === 3 && h(3) === 4) return "zip";
+  if (h(0) === 0xd0 && h(1) === 0xcf && h(2) === 0x11 && h(3) === 0xe0) return "ole";
+  return "";
+}
+async function unzipEntry(buf, want) {
+  const dv = new DataView(buf), u8 = new Uint8Array(buf);
+  let e = -1;
+  for (let i = buf.byteLength - 22; i >= Math.max(0, buf.byteLength - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50) { e = i; break; }
+  if (e < 0) throw 0;
+  let p = dv.getUint32(e + 16, true);
+  const n = dv.getUint16(e + 10, true);
+  for (let i = 0; i < n; i++) {
+    if (dv.getUint32(p, true) !== 0x02014b50) throw 0;
+    const m = dv.getUint16(p + 10, true), cs = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true), el = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), lo = dv.getUint32(p + 42, true);
+    if (new TextDecoder().decode(u8.subarray(p + 46, p + 46 + nl)) === want) {
+      const ds = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true), raw = u8.subarray(ds, ds + cs);
+      if (m === 0) return raw;
+      if (m !== 8) throw 0;
+      return new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer());
+    }
+    p += 46 + nl + el + cl;
+  }
+  return null;
+}
+
+async function readFile(f) {
+  const ext = (f.name.split(".").pop() || "").toLowerCase(), N = "«" + f.name + "»";
+  if (!["txt", "md", "csv", "docx", "pdf", "jpg", "jpeg", "png"].includes(ext)) throw new UE("Формат ." + ext + " не поддерживается (" + N + ")", "Загрузите .pdf, .docx, .txt, .jpg или .png. Файл .doc сначала сохраните как .docx.");
+  if (!f.size) throw new UE("Файл " + N + " пуст (0 байт)", "Он не сохранился полностью. Пересохраните и загрузите снова.");
+  const media = ["pdf", "jpg", "jpeg", "png"].includes(ext), max = media ? 14 : 5;
+  if (f.size > max * 1048576) throw new UE("Файл " + N + " слишком большой (" + (f.size / 1048576).toFixed(1) + " МБ)", "Максимум " + max + " МБ. " + (media ? "Сожмите файл или разделите PDF." : "Разделите документ на части."));
+  const buf = await f.arrayBuffer(), kind = sniff(new Uint8Array(buf.slice(0, 8)));
+  const want = { pdf: "pdf", jpg: "jpg", jpeg: "jpg", png: "png", docx: "zip" }[ext] || "";
+  if (kind === "ole") throw new UE("Файл " + N + " защищён паролем или это старый .doc", "Снимите защиту или сохраните как .docx.");
+  if (kind !== want) throw new UE("Расширение " + N + " не совпадает с содержимым" + (kind ? " (внутри " + kind.toUpperCase() + ")" : ""), "Файл повреждён или переименован. Откройте его в программе и пересохраните в нужном формате.");
+  let text = "";
+  if (ext === "docx") {
+    if (typeof DecompressionStream === "undefined") throw new UE("Браузер не умеет читать DOCX", "Обновите Chrome, Edge или Safari, либо вставьте текст вручную.");
+    let xml;
+    try { xml = await unzipEntry(buf, "word/document.xml"); } catch { throw new UE("Не удалось открыть " + N, "Файл повреждён или это не DOCX. Пересохраните его в Word."); }
+    if (!xml) throw new UE("В " + N + " нет текста документа", "Это не документ Word. Откройте файл в Word и сохраните как .docx.");
+    text = new TextDecoder().decode(xml).replace(/<w:tab\/>/g, "\t").replace(/<w:br\/>/g, "\n").replace(/<\/w:tc>/g, " | ").replace(/<\/w:p>/g, "\n").replace(/<[^>]+>/g, "").replace(/ \| \n/g, "\n").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+  } else if (!media) {
+    try { text = new TextDecoder("utf-8", { fatal: true }).decode(buf); } catch { text = new TextDecoder("windows-1251").decode(buf); }
+    if (/\u0000/.test(text.slice(0, 2000))) throw new UE("Файл " + N + " не текстовый", "Внутри бинарные данные. Сохраните документ как обычный .txt.");
+  } else {
+    if (!store.get("bcc.key", "")) throw new UE("Для PDF и изображений нужен API-ключ (" + N + ")", "Без ИИ офлайн их не прочитать. Введите ключ в «API настройки» или вставьте текст вручную. DOCX и TXT читаются без ключа.");
+    setBusy("Gemini распознаёт «" + f.name + "»…");
+    const data = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1]); r.onerror = rej; r.readAsDataURL(f); });
+    text = await gem([{ inlineData: { mimeType: ext === "pdf" ? "application/pdf" : ext === "png" ? "image/png" : "image/jpeg", data } }, { text: "Перепиши весь текст документа дословно, сохраняя нумерацию и структуру, без комментариев. Если текста нет, ответь одним словом: НЕТ_ТЕКСТА" }]);
+    if (/НЕТ_ТЕКСТА/.test(text)) text = "";
+  }
+  if (text.replace(/\s/g, "").length < 20) throw new UE("В " + N + " почти нет текста", media ? "Скан слишком тёмный или пустой. Загрузите более чёткий файл." : "Файл пуст или состоит из картинок. Загрузите версию с текстом.");
+  if (text.length > LIMIT) throw new UE("Документ " + N + " слишком длинный (" + text.length.toLocaleString("ru-RU") + " символов)", "Лимит " + LIMIT.toLocaleString("ru-RU") + ". Разделите документ на части.");
+  return text;
+}
+
+$("file").onchange = async (e) => {
+  const f = e.target.files[0]; e.target.value = "";
+  if (!f) return;
+  setBusy("Читаю «" + f.name + "»…");
+  try {
+    let t = await readFile(f);
+    const base = $("text").value.trim(); if (base) t = base + "\n\n--- " + f.name + " ---\n" + t; $("text").value = t; docName = f.name; store.set("bcc.draft", t); store.set("bcc.name", f.name); setBusy(""); lastDoc = { name: f.name, text: t }; $("text").value = ""; setTimeout(() => $("run").click(), 0);
+    const d = store.get("bcc.docs", []); d.unshift({ name: f.name, size: f.size, chars: t.length, at: new Date().toISOString() }); store.set("bcc.docs", d.slice(0, 50));
+    sync("documents", { name: f.name, size: f.size, mime: f.type || "", chars: t.length });
+  } catch (err) { fail(err, f.name); }
+};
+
+async function aiAnalyze(text, name) {
+  const raw = await gem([{ text: 'Ты рецензент требований. Критерии: однозначность, проверяемость, полнота, атомарность, непротиворечивость, необходимость (нет проектных решений), прослеживаемость (ISO/IEC/IEEE 29148:2018 п. 5.2.5–5.2.6, IEEE 830 п. 4.3). Если документ не список требований, разбей его на смысловые фрагменты и проверь ошибки, опечатки, противоречия, спорные места. Если текст состоит из нескольких источников, разделённых строками «--- имя ---» (текст и фото/файлы), сопоставь их и отметь расхождения. Выдели КАЖДОЕ требование (или фрагмент) документа и проверь его, затем проверь набор целиком. Верни JSON: {"reqs":[{"doc_id":"идентификатор или null","quote":"точная цитата","issues":[{"sev":"критично|важно|замечание","crit":"критерий","problem":"что не так, со ссылкой на слова цитаты","fix":"как исправить"}]}],"set":[{"type":"Противоречие|Дублирование|Пропуск|Прослеживаемость","refs":["R-001"],"problem":"","fix":""}],"can":true,"priority":["что исправить первым"],"summary":"1–3 предложения: что проверено и главный вывод","corrected":"полный готовый исправленный вариант текста, без комментариев"}. R-номера присваивай по порядку требований (R-001, R-002…). Пиши на ' + LN[LANG] + ' языке, без общих фраз. Поле sev оставь строго на русском (критично|важно|замечание).\n\nДОКУМЕНТ:\n' + text }], true);
+  let d;
+  try { d = JSON.parse(raw.replace(/^\s*```(?:json)?|```\s*$/g, "")); } catch { throw new UE("ИИ вернул ответ в неверном формате", "Повторите проверку или выберите другую модель в «API настройки»."); }
+  const SEV = ["критично", "важно", "замечание"], crit = [];
+  const reqs = (d.reqs || []).map((r, i) => {
+    const q = { id: "R-" + String(i + 1).padStart(3, "0"), doc_id: r.doc_id || null, quote: String(r.quote || ""), issues: (r.issues || []).map((x) => ({ sev: SEV.includes(x.sev) ? x.sev : "замечание", crit: String(x.crit || ""), problem: String(x.problem || ""), fix: String(x.fix || "") })) };
+    q.issues.filter((x) => x.sev === "критично").forEach((x) => crit.push({ id: q.id, ...x }));
+    return q;
+  });
+  return { name, date: new Date().toLocaleString("ru-RU"), reqs, set: (d.set || []).map((x) => ({ type: String(x.type || ""), refs: Array.isArray(x.refs) ? x.refs : [], problem: String(x.problem || ""), fix: String(x.fix || "") })), crit, bad: reqs.filter((q) => q.issues.length).length, can: !!d.can, priority: Array.isArray(d.priority) ? d.priority : [], summary: String(d.summary || ""), corrected: String(d.corrected || ""), model: "Gemini (" + store.get("bcc.model", "gemini-3.5-flash-lite") + ")" };
+}
+
+const CMD = /отч[её]т|проверь|проанализ|оцени|сделай|check|report|review|analy|тексер|есеп|талда/i;
+let lastDoc = null;
+$("run").onclick = async () => {
+  let text = $("text").value.trim();
+  const short = text.length < 200 && !/\n/.test(text);
+  if (lastDoc && (!text || (short && CMD.test(text)))) { text = lastDoc.text; docName = lastDoc.name; $("text").value = ""; }
+  else if (!lastDoc && text && short && CMD.test(text)) return fail(new UE("Сначала загрузите документ", "Нажмите «Прикрепить файл» или вставьте текст требований, затем напишите «проверь документ»."));
+  if (!text) return fail(new UE("Нечего проверять", "Вставьте текст требований или загрузите файл."));
+  if (text.length > LIMIT) return fail(new UE("Текст слишком длинный (" + text.length.toLocaleString("ru-RU") + " символов)", "Лимит " + LIMIT.toLocaleString("ru-RU") + ". Разделите документ на части."), docName);
+  let res = null, note = ""; lastDoc = { name: docName, text };
+  if (store.get("bcc.key", "")) {
+    setBusy("Gemini анализирует документ…");
+    try { res = await aiAnalyze(text, docName); setBusy(""); }
+    catch (err) { fail(err, docName, "Показан локальный анализ по правилам."); note = $("warn").innerHTML; }
+  } else note = '<div class="warn i">' + T("Демо-режим: проверка по локальным правилам. Для анализа ИИ добавьте ключ в «API настройки».") + "</div>";
+  if (!res) res = analyze(text, docName);
+  $("warn").innerHTML = note;
+  current = res; showRes(res);
+  const h = store.get("bcc.history", []), mode = res.model || "local";
+  h.unshift({ id: Date.now(), name: res.name, date: res.date, total: res.reqs.length, bad: res.bad, crit: res.crit.length, res });
+  store.set("bcc.history", h.slice(0, 30));
+  sync("chat_history", { doc_name: res.name, mode, total: res.reqs.length, bad: res.bad, crit: res.crit.length, report_md: toMd(res) });
+  $("repbody").scrollIntoView({ behavior: "smooth" });
+};
+
+const dm = (t, ok) => { $("dm").textContent = T(t); $("dm").style.color = ok ? "var(--g)" : "var(--red)"; };
+const cleanKey = (v) => v.trim().replace(/^["']|["']$/g, "");
+$("cfg").onclick = () => { $("k").value = store.get("bcc.key", ""); $("m").value = store.get("bcc.model", "gemini-3.5-flash-lite"); const c = sb.cfg(); $("su").value = c.url; $("sk").value = c.key; dm("", 1); $("dlg").showModal(); };
+$("cl").onclick = () => $("dlg").close();
+$("dx").onclick = () => { store.set("bcc.key", ""); $("k").value = ""; badge(); dm("Ключ удалён с этого устройства.", 1); };
+$("sv").onclick = () => {
+  const u = $("su").value.trim();
+  store.set("bcc.key", cleanKey($("k").value)); store.set("bcc.model", $("m").value.trim() || "gemini-3.5-flash-lite"); store.set("bcc.sb", { url: u, key: $("sk").value.trim() });
+  badge(); flush();
+  dm(u && !/^https:\/\/[^/]+\.supabase\.(co|in)\/?$/.test(u) ? "Сохранено, но адрес Supabase выглядит необычно (ожидается https://xxxx.supabase.co)." : "Сохранено на этом устройстве ✓", 1);
+};
+$("tk").onclick = async () => {
+  const k = cleanKey($("k").value);
+  if (!k) return dm("Вставьте ключ в поле выше.", 0);
+  if (!navigator.onLine) return dm("Нет интернета: проверить ключ нельзя. Подключитесь и повторите.", 0);
+  dm("Проверяю…", 1);
+  try {
+    const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1", { headers: { "x-goog-api-key": k } });
+    if (r.ok) return dm("Ключ рабочий ✓", 1);
+    const d = await r.json().catch(() => ({})), e = apiErr(r.status, d.error && d.error.message);
+    dm(e.message + ". " + e.hint, 0);
+  } catch { dm("Нет связи с Google. Проверьте интернет, VPN или блокировщик рекламы.", 0); }
+};
+$("elog").onclick = () => download(JSON.stringify(store.get("bcc.errors", []), null, 2), "bcc-errors.json", "application/json");
+
+/* ===== Языки: қазақша / русский / English ===== */
+const D3 = [
+["BCC — агент проверки требований","BCC — талаптарды тексеру агенті","BCC — requirements review agent"],
+["Агент требований","Талаптар агенті","Requirements agent"],["Офлайн + ИИ","Офлайн + ЖИ","Offline + AI"],
+["Проверка","Тексеру","Check"],["История","Тарих","History"],["Критерии","Өлшемдер","Criteria"],
+["Свернуть","Жию","Collapse"],["Свернуть меню","Мәзірді жию","Collapse menu"],["Меню","Мәзір","Menu"],
+["Проверка требований","Талаптарды тексеру","Requirements check"],
+["Вставьте текст или загрузите файл","Мәтінді қойыңыз немесе файл жүктеңіз","Paste text or upload a file"],
+["Сохранена в этом браузере","Осы браузерде сақталған","Saved in this browser"],
+["По чему идёт проверка","Тексеру қандай өлшемдермен жүреді","What the check is based on"],
+["API настройки","API баптаулары","API settings"],
+["Прикрепите документ (PDF, DOCX, TXT, фото): проверка и отчёт запустятся сами. Или вставьте текст и нажмите «Проверить».","Құжатты тіркеңіз (PDF, DOCX, TXT, фото): тексеру мен есеп өздігінен іске қосылады. Немесе мәтінді қойып, «Тексеру» түймесін басыңыз.","Attach a document (PDF, DOCX, TXT, photo): the check and report start automatically. Or paste text and press “Check”."],
+["Вставьте текст требований или напишите «проверь документ»…","Талап мәтінін қойыңыз немесе «құжатты тексер» деп жазыңыз…","Paste the requirements text or type “check the document”…"],
+["Проверить","Тексеру","Check"],["Прикрепить файл","Файл тіркеу","Attach file"],["Пример","Үлгі","Sample"],["Очистить","Тазалау","Clear"],
+["Скачать .md","Жүктеу .md","Download .md"],["Скачать .html","Жүктеу .html","Download .html"],["Печать / PDF","Басып шығару / PDF","Print / PDF"],
+["Копировать текст","Мәтінді көшіру","Copy text"],["Скопировано ✓","Көшірілді ✓","Copied ✓"],["Язык скачиваемого файла","Жүктелетін файл тілі","Download language"],
+["Экспорт JSON","JSON экспорт","Export JSON"],["Импорт JSON","JSON импорт","Import JSON"],["Очистить историю","Тарихты тазалау","Clear history"],["Журнал ошибок","Қателер журналы","Error log"],
+["Открыть","Ашу","Open"],["Удалить","Жою","Delete"],["Пока пусто. Проведите первую проверку.","Әзірге бос. Алғашқы тексеруді жүргізіңіз.","Empty so far. Run your first check."],
+["требований: {0}, с нарушениями: {1}, критичных: {2}","талаптар: {0}, бұзушылықпен: {1}, күрделі: {2}","requirements: {0}, with violations: {1}, critical: {2}"],
+["Удалить всю историю на этом устройстве?","Осы құрылғыдағы бүкіл тарихты жою керек пе?","Delete all history on this device?"],
+["Не удалось прочитать JSON: нужен файл, выгруженный из этой страницы.","JSON оқылмады: осы беттен экспортталған файл қажет.","Could not read JSON: use a file exported from this page."],
+["Однозначность","Бір мағыналылық","Unambiguity"],["Одно требование — одно толкование. Ищем слова вроде «быстро», «удобно», «по возможности».","Бір талап — бір мағына. «Жылдам», «ыңғайлы», «мүмкіндігінше» сияқты сөздерді іздейміз.","One requirement, one interpretation. We look for words like “fast”, “convenient”, “if possible”."],
+["Проверяемость","Тексерілу","Verifiability"],["Есть число, порог или условие, по которому можно подтвердить выполнение.","Орындалуын растауға болатын сан, шек немесе шарт бар.","There is a number, threshold or condition to confirm it is met."],
+["Полнота","Толықтық","Completeness"],["Нет TBD, «уточнить» и «позже».","TBD, «нақтылау» және «кейін» жоқ.","No TBD, “clarify” or “later”."],
+["Атомарность","Атомарлық","Atomicity"],["Одно обязательство на формулировку.","Бір тұжырымда бір міндеттеме.","One obligation per statement."],
+["Непротиворечивость","Қайшылықсыздық","Consistency"],["Похожие требования не спорят: разные числа, «да» и «нет».","Ұқсас талаптар қайшы келмейді: әртүрлі сандар, «иә» және «жоқ».","Similar requirements do not conflict: different numbers, “yes” and “no”."],
+["Необходимость","Қажеттілік","Necessity"],["Описана потребность, а не выбор технологии.","Технология таңдауы емес, қажеттілік сипатталған.","A need is described, not a technology choice."],
+["Прослеживаемость","Қадағалау мүмкіндігі","Traceability"],["У каждого требования свой идентификатор.","Әр талаптың өз идентификаторы бар.","Each requirement has its own identifier."],
+["Правила проверки основаны на свойствах качественного требования из ISO/IEC/IEEE 29148:2018 (п. 5.2.5–5.2.6) и IEEE 830-1998 (п. 4.3).","Тексеру ережелері ISO/IEC/IEEE 29148:2018 (5.2.5–5.2.6-тт.) және IEEE 830-1998 (4.3-т.) стандарттарындағы сапалы талап қасиеттеріне негізделген.","The rules are based on the properties of a good requirement from ISO/IEC/IEEE 29148:2018 (5.2.5–5.2.6) and IEEE 830-1998 (4.3)."],
+["Это анализатор правил: он находит формальные дефекты (расплывчатые слова, TBD, дубли, несколько обязательств в одном требовании). Смысловые противоречия он ловит только эвристикой, поэтому итог стоит перепроверить глазами.","Бұл — ережелер талдаушысы: ол формалды ақауларды табады (анық емес сөздер, TBD, қайталанулар, бір талаптағы бірнеше міндеттеме). Мағыналық қайшылықтарды тек эвристикамен ұстайды, сондықтан қорытындыны өзіңіз де тексеріңіз.","This is a rule-based analyzer: it finds formal defects (vague words, TBD, duplicates, several obligations in one requirement). It catches semantic contradictions only heuristically, so double-check the verdict yourself."],
+["Ключ хранится только в этом браузере (localStorage). Без ключа работает локальный демо-режим.","Кілт тек осы браузерде сақталады (localStorage). Кілтсіз жергілікті демо-режим жұмыс істейді.","The key is stored only in this browser (localStorage). Without a key, local demo mode works."],
+["Модель","Модель","Model"],["Supabase URL (необязательно)","Supabase URL (міндетті емес)","Supabase URL (optional)"],["Supabase anon key (необязательно)","Supabase anon key (міндетті емес)","Supabase anon key (optional)"],
+["Проверить ключ","Кілтті тексеру","Test key"],["Сохранить","Сақтау","Save"],["Удалить ключ","Кілтті жою","Delete key"],["Закрыть","Жабу","Close"],
+["Вставьте ключ в поле выше.","Кілтті жоғарыдағы өріске қойыңыз.","Paste the key in the field above."],
+["Нет интернета: проверить ключ нельзя. Подключитесь и повторите.","Интернет жоқ: кілтті тексеру мүмкін емес. Қосылып, қайталаңыз.","No internet: cannot test the key. Connect and retry."],
+["Проверяю…","Тексеріп жатырмын…","Checking…"],["Ключ рабочий ✓","Кілт жұмыс істейді ✓","Key works ✓"],
+["Сохранено на этом устройстве ✓","Осы құрылғыда сақталды ✓","Saved on this device ✓"],["Ключ удалён с этого устройства.","Кілт осы құрылғыдан жойылды.","Key removed from this device."],
+["ИИ: Gemini","ЖИ: Gemini","AI: Gemini"],["Демо-режим","Демо-режим","Demo mode"],["история на устройстве","тарих құрылғыда","history on device"],
+["Демо-режим: проверка по локальным правилам. Для анализа ИИ добавьте ключ в «API настройки».","Демо-режим: жергілікті ережелер бойынша тексеру. ЖИ талдауы үшін «API баптауларына» кілт қосыңыз.","Demo mode: checked by local rules. Add a key in “API settings” to use AI analysis."],
+["Показан локальный анализ по правилам.","Ережелер бойынша жергілікті талдау көрсетілді.","Local rule-based analysis is shown."],
+["Gemini анализирует документ…","Gemini құжатты талдауда…","Gemini is analyzing the document…"],
+["Что-то пошло не так","Бірдеңе дұрыс болмады","Something went wrong"],
+["Нечего проверять","Тексеретін ештеңе жоқ","Nothing to check"],["Вставьте текст требований или загрузите файл.","Талап мәтінін қойыңыз немесе файл жүктеңіз.","Paste the requirements text or upload a file."],
+["Сначала загрузите документ","Алдымен құжатты жүктеңіз","Upload a document first"],["Нажмите «Прикрепить файл» или вставьте текст требований, затем напишите «проверь документ».","«Файл тіркеу» түймесін басыңыз немесе мәтінді қойыңыз, сосын «құжатты тексер» деп жазыңыз.","Click “Attach file” or paste the text, then type “check the document”."],
+["API-ключ не введён","API кілті енгізілмеген","API key is not set"],["Откройте «API настройки» и вставьте ключ Gemini.","«API баптауларын» ашып, Gemini кілтін қойыңыз.","Open “API settings” and paste your Gemini key."],
+["Нет интернета","Интернет жоқ","No internet"],["Подключитесь к сети и повторите.","Желіге қосылып, қайталаңыз.","Connect to the network and retry."],
+["Превышен лимит запросов Gemini","Gemini сұраныс лимиті асып кетті","Gemini rate limit exceeded"],["Подождите минуту и повторите. На бесплатном тарифе лимиты ниже.","Бір минут күтіп, қайталаңыз. Тегін тарифте лимит төмен.","Wait a minute and retry. Free-tier limits are lower."],
+["Ключ Gemini не подошёл","Gemini кілті жарамады","Gemini key was rejected"],["Проверьте, что скопировали ключ целиком, без пробелов и кавычек.","Кілтті толық, бос орынсыз және тырнақшасыз көшіргеніңізді тексеріңіз.","Make sure you copied the whole key, without spaces or quotes."],
+["Ключ Gemini просрочен","Gemini кілтінің мерзімі өткен","Gemini key expired"],["Создайте новый ключ в Google AI Studio и вставьте его в «API настройки».","Google AI Studio-да жаңа кілт жасап, «API баптауларына» қойыңыз.","Create a new key in Google AI Studio and paste it into “API settings”."],
+["Нет связи с Gemini","Gemini-мен байланыс жоқ","Cannot reach Gemini"],["Проверьте интернет, VPN и блокировщики.","Интернетті, VPN мен блокировщиктерді тексеріңіз.","Check internet, VPN and blockers."],
+["Отчёта пока нет","Есеп әлі жоқ","No report yet"],["Сначала проведите проверку.","Алдымен тексеру жүргізіңіз.","Run a check first."],
+["Вставленный текст","Қойылған мәтін","Pasted text"],["Пример требований","Талаптар үлгісі","Requirements sample"],
+["Отчёт о проверке требований","Талаптарды тексеру туралы есеп","Requirements review report"],["Паспорт прогона","Тексеру паспорты","Run passport"],
+["Документ","Құжат","Document"],["Дата","Күні","Date"],["Версия агента","Агент нұсқасы","Agent version"],
+["локальный анализатор правил (без LLM, офлайн)","жергілікті ережелер талдаушысы (LLM-сіз, офлайн)","local rule-based analyzer (no LLM, offline)"],
+["Как агент нарезал требования","Агент талаптарды қалай бөлді","How the agent split the requirements"],
+["ID в отчёте","Есептегі ID","ID in report"],["ID в документе","Құжаттағы ID","ID in document"],["Формулировка","Тұжырымдама","Wording"],
+["нет (присвоен агентом)","жоқ (агент берді)","none (assigned by agent)"],
+["Проверка каждого требования","Әр талапты тексеру","Check of each requirement"],
+["❌ есть нарушения","❌ бұзушылықтар бар","❌ violations found"],["✅ замечаний нет","✅ ескертпелер жоқ","✅ no issues"],["Исправить","Түзету","Fix"],
+["Проверка набора требований","Талаптар жиынтығын тексеру","Check of the whole set"],["весь документ","бүкіл құжат","whole document"],
+["Дефектов на уровне набора не найдено.","Жиынтық деңгейінде ақау табылмады.","No set-level defects found."],
+["Сводка","Қорытынды кесте","Summary"],["Требований","Талаптар саны","Requirements"],["С нарушениями","Бұзушылықпен","With violations"],["Критичных дефектов","Күрделі ақаулар","Critical defects"],
+["Критичные дефекты (непроверяемые, неполные формулировки)","Күрделі ақаулар (тексерілмейтін, толық емес тұжырымдар)","Critical defects (unverifiable, incomplete wording)"],
+["Итог","Қорытынды","Conclusion"],["Начинать разработку и тестирование по документу","Құжат бойынша әзірлеу мен тестілеуді бастау","Start development and testing from this document"],
+["можно","мүмкін","possible"],["нельзя без доработки","жетілдірусіз болмайды","not without revision"],["Исправить в первую очередь","Алдымен түзету керек","Fix first"],
+["Разработку начинать можно.","Әзірлеуді бастауға болады.","Development can start."],["Без доработки начинать нельзя.","Жетілдірусіз бастауға болмайды.","Do not start without revision."],
+["Нет требований для проверки.","Тексеруге талап жоқ.","No requirements to check."],
+["критично","Критикалық","Critical"],["важно","Маңызды","Important"],["замечание","Ұсақ","Minor"],
+["Однозначность и проверяемость","Бір мағыналылық және тексерілу","Unambiguity and verifiability"],["Обязательность","Міндеттілік","Obligation"],["Ясность","Анықтық","Clarity"],
+["Слова «{0}» не имеют измеримого смысла","«{0}» сөздерінің өлшенетін мағынасы жоқ","The words “{0}” have no measurable meaning"],
+["Требование не завершено (TBD, «уточнить», «позже»)","Талап аяқталмаған (TBD, «нақтылау», «кейін»)","Requirement is unfinished (TBD, “clarify”, “later”)"],
+["Необязательная формулировка («может», «желательно», «should»)","Міндетті емес тұжырым («мүмкін», «қалауынша», «should»)","Non-binding wording (“may”, “desirable”, “should”)"],
+["Нет глагола обязательности («должен», «shall»)","Міндеттілік етістігі жоқ («тиіс», «shall»)","No obligation verb (“must”, “shall”)"],
+["В одной формулировке несколько обязательств","Бір тұжырымда бірнеше міндеттеме бар","Several obligations in one statement"],
+["Зафиксировано проектное решение «{0}», а не потребность","Қажеттілік емес, жобалық шешім «{0}» бекітілген","A design decision “{0}” is fixed instead of a need"],
+["Слишком длинная формулировка ({0} слов)","Тұжырым тым ұзын ({0} сөз)","Wording is too long ({0} words)"],
+["Заменить порогом: число, единица, условие","Өлшенетін шекпен ауыстырыңыз: сан, бірлік, шарт","Replace with a threshold: number, unit, condition"],
+["Определить значение или убрать требование до уточнения","Мәнін анықтаңыз немесе талапты нақтылағанға дейін алып тастаңыз","Define the value or remove the requirement until clarified"],
+["Писать «система должна …» или явно пометить как желаемое","«жүйе … тиіс» деп жазыңыз немесе қалаулы деп белгілеңіз","Write “the system shall …” or mark it as optional"],
+["Разбить на отдельные требования","Жеке талаптарға бөліңіз","Split into separate requirements"],
+["Описать, что нужно, без выбора технологии","Технологияны таңдамай, не қажет екенін сипаттаңыз","Describe the need without choosing a technology"],
+["Сократить и разбить на части","Қысқартып, бөліктерге бөліңіз","Shorten and split into parts"],
+["Дублирование","Қайталану","Duplication"],["Противоречие","Қайшылық","Contradiction"],
+["Требования почти совпадают по смыслу","Талаптар мағынасы бойынша дерлік бірдей","Requirements are almost identical in meaning"],["Оставить одно","Біреуін қалдырыңыз","Keep one"],
+["Похожие требования с разными числами ({0} и {1})","Ұқсас талаптардағы сандар әртүрлі ({0} және {1})","Similar requirements with different numbers ({0} and {1})"],["Согласовать значения","Мәндерді үйлестіріңіз","Align the values"],
+["Похожие требования, одно из них с отрицанием","Ұқсас талаптар, біреуінде болымсыздық бар","Similar requirements, one of them negated"],["Проверить, что они не исключают друг друга","Бір-бірін жоққа шығармайтынын тексеріңіз","Check they do not exclude each other"],
+["Идентификатор «{0}» повторяется","«{0}» идентификаторы қайталанады","Identifier “{0}” is repeated"],["Сделать идентификаторы уникальными","Идентификаторларды бірегей етіңіз","Make identifiers unique"],
+["В документе нет идентификаторов требований","Құжатта талап идентификаторлары жоқ","The document has no requirement identifiers"],["Пронумеровать требования (FR-1, FR-2 …)","Талаптарды нөмірлеңіз (FR-1, FR-2 …)","Number the requirements (FR-1, FR-2 …)"]
+,["Отчёт","Есеп","Report"],["Отчёт о проверке","Тексеру есебі","Check report"],["Последний отчёт: скачайте или распечатайте","Соңғы есеп: жүктеңіз немесе басып шығарыңыз","Latest report: download or print"],
+["Отчёта пока нет. Проведите проверку на вкладке «Проверка», и он появится здесь.","Есеп әлі жоқ. «Тексеру» бетінде тексеру жүргізіңіз, ол осында шығады.","No report yet. Run a check on the “Check” tab and it will appear here."],
+["4. Скачать отчёт","4. Есепті жүктеу","4. Download the report"],["Скачать .doc (Word)","Жүктеу .doc (Word)","Download .doc (Word)"],
+["Краткий вердикт","Қысқаша қорытынды","Brief verdict"],["Выявленные ошибки, несоответствия и замечания","Анықталған қателер, сәйкессіздіктер және ескертпелер","Errors, inconsistencies and remarks found"],
+["Готовый результат / Исправленный вариант","Дайын нәтиже / Түзетілген нұсқа","Ready result / Corrected version"],["Приложение: данные прогона","Қосымша: тексеру деректері","Appendix: run data"],
+["Статус","Мәртебе","Status"],["ОК","ОК","OK"],["Есть замечания","Ескертпелер бар","Has remarks"],["Критические ошибки","Күрделі қателер","Critical errors"],
+["Проверено требований: {0}; с нарушениями: {1}; критичных: {2}.","Тексерілген талаптар: {0}; бұзушылықпен: {1}; күрделі: {2}.","Requirements checked: {0}; with violations: {1}; critical: {2}."],
+["Ошибок и расхождений не обнаружено.","Қателер мен сәйкессіздіктер табылмады.","No errors or discrepancies found."],["исправить","түзету","fix"],
+["Демо-режим без ИИ: список требований с пометками, что исправить. Полный исправленный текст формирует Gemini (добавьте ключ в «API настройки»).","ЖИ-сіз демо-режим: талаптар тізімі, түзету белгілерімен. Толық түзетілген мәтінді Gemini жасайды («API баптауларына» кілт қосыңыз).","Demo mode without AI: requirements list with notes on what to fix. The full corrected text is produced by Gemini (add a key in “API settings”)."]
+];
+const DICT = {}; D3.forEach(([r, k, e]) => (DICT[r] = [k, e]));
+const LN = { ru: "русском", kk: "казахском", en: "английском" };
+let LANG = store.get("bcc.lang", "ru");
+let curView = "check", curRep = null;
+const T = (s, l = LANG) => (l === "ru" || !DICT[s] ? s : DICT[s][l === "kk" ? 0 : 1]);
+const TT = (s, a, l = LANG) => T(s, l).replace(/\{(\d+)\}/g, (m, i) => (a && a[i] != null ? a[i] : m));
+const SAMPLE = {
+  ru: "FR-1 Система должна быстро обрабатывать заявки пользователей.\nFR-2 Система должна отвечать на запрос не дольше 2 секунд.\nFR-3 Система должна отвечать на запрос не дольше 5 секунд.\nFR-4 Интерфейс должен быть удобным и интуитивным, а также поддерживать мобильные устройства.\nFR-5 Данные должны храниться в PostgreSQL.\nFR-6 Формат отчёта будет определён позже.\nFR-7 Система может отправлять уведомления клиенту.\nFR-8 Пароль должен содержать не менее 8 символов.\nFR-8 Система должна блокировать учётную запись после 5 неверных попыток входа.",
+  kk: "FR-1 Жүйе тапсырыстарды жылдам өңдеуі тиіс.\nFR-2 Жүйе сұранысқа 2 секундтан кешіктірмей жауап беруі тиіс.\nFR-3 Жүйе сұранысқа 5 секундтан кешіктірмей жауап беруі тиіс.\nFR-4 Интерфейс ыңғайлы әрі түсінікті болуы тиіс.\nFR-5 Деректер PostgreSQL-де сақталуы тиіс.\nFR-6 Есеп форматы кейін анықталады.\nFR-7 Құпиясөз кемінде 8 таңбадан тұруы тиіс.",
+  en: "FR-1 The system shall process user requests quickly.\nFR-2 The system shall respond to a request within 2 seconds.\nFR-3 The system shall respond to a request within 5 seconds.\nFR-4 The interface must be user-friendly and intuitive, and also support mobile devices.\nFR-5 Data must be stored in PostgreSQL.\nFR-6 The report format will be defined later.\nFR-7 The password must contain at least 8 characters."
+};
+const ORIG = new WeakMap();
+function trNodes() {
+  const skip = "#repbody,#hist,#warn,#dm,#title,#sub,#mode,#crit,textarea,script,style,select";
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.parentNode && n.parentNode.closest && n.parentNode.closest(skip) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+  let n;
+  while ((n = w.nextNode())) {
+    if (!ORIG.has(n)) ORIG.set(n, n.nodeValue);
+    const o = ORIG.get(n), k = o.replace(/\s+/g, " ").trim();
+    if (k && DICT[k]) n.nodeValue = o.match(/^\s*/)[0] + T(k) + o.match(/\s*$/)[0];
+  }
+  document.querySelectorAll("[placeholder],[title],[aria-label]").forEach((e) => ["placeholder", "title", "aria-label"].forEach((a) => {
+    if (!e.hasAttribute(a)) return;
+    e.__o = e.__o || {}; if (!(a in e.__o)) e.__o[a] = e.getAttribute(a);
+    e.setAttribute(a, T(e.__o[a]));
+  }));
+}
+function applyLang(l) {
+  LANG = l; store.set("bcc.lang", l); document.documentElement.lang = l;
+  document.title = T("BCC — агент проверки требований");
+  document.querySelectorAll("#lang button").forEach((b) => b.classList.toggle("on", b.dataset.l === l));
+  trNodes(); renderCrit(); badge(); show(curView); $("dlang").value = l;
+  if (curRep) showRes(curRep);
+}
+$("lang").onclick = (e) => { const b = e.target.closest("button"); if (b) applyLang(b.dataset.l); };
+
+/* ===== Отчёт (на выбранном языке) ===== */
+const S = (v, l) => (l === "ru" ? { "критично": "Критично", "важно": "Важно", "замечание": "Мелко" }[v] || v : T(v, l));
+const RANK = { "критично": 0, "важно": 1, "замечание": 2 };
+const SEVC = { "критично": "k", "важно": "v", "замечание": "z" };
+const pri = (p, t) => (typeof p === "string" ? p : p.p + ": " + t(p.fix));
+function blocks(r, l) {
+  const t = (x, a) => TT(x, a, l), B = [];
+  const hard = r.set.some((x) => x.type === "Противоречие");
+  const st = r.crit.length || hard ? ["Критические ошибки", "no"] : r.bad || r.set.length ? ["Есть замечания", "wr"] : ["ОК", "ok"];
+  const summary = r.summary || t("Проверено требований: {0}; с нарушениями: {1}; критичных: {2}.", [r.reqs.length, r.bad, r.crit.length]) + " " + t(r.can ? "Разработку начинать можно." : "Без доработки начинать нельзя.");
+  B.push({ t: "h1", x: t("Отчёт о проверке требований") }, { t: "h2", x: "1. " + t("Краткий вердикт") }, { t: "banner", cls: st[1], x: t(st[0]), y: summary });
+  B.push({ t: "h2", x: "2. " + t("Выявленные ошибки, несоответствия и замечания") });
+  const bad = r.reqs.filter((q) => q.issues.length).map((q) => ({ id: q.id, doc: q.doc_id, quote: q.quote, issues: q.issues.slice().sort((a, b) => RANK[a.sev] - RANK[b.sev]).map((i) => ({ c: SEVC[i.sev] || "z", sev: S(i.sev, l), crit: t(i.crit), problem: t(i.problem, i.a), fix: t(i.fix, i.a) })) }));
+  if (bad.length) B.push({ t: "reqs", items: bad, fixL: t("Исправить") });
+  if (r.set.length) B.push({ t: "h3", x: t("Проверка набора требований") }, { t: "list", items: r.set.map((x) => `**${t(x.type)}** (${x.refs.join(", ") || t("весь документ")}): ${t(x.problem, x.a)}. ${t("Исправить")}: ${t(x.fix, x.a)}`) });
+  if (!bad.length && !r.set.length) B.push({ t: "p", x: t("Ошибок и расхождений не обнаружено.") });
+  B.push({ t: "h2", x: "3. " + t("Готовый результат / Исправленный вариант") });
+  if (!r.corrected) B.push({ t: "note", x: t("Демо-режим без ИИ: список требований с пометками, что исправить. Полный исправленный текст формирует Gemini (добавьте ключ в «API настройки»).") });
+  B.push({ t: "pre", x: r.corrected || r.reqs.map((q) => (q.doc_id ? q.doc_id + " " : "") + q.quote + (q.issues.length ? "  [" + t("исправить") + ": " + q.issues.map((i) => t(i.fix, i.a)).join("; ") + "]" : "")).join("\n") });
+  B.push({ t: "h2", x: t("Приложение: данные прогона") }, { t: "list", items: [`**${t("Документ")}:** ${t(r.name)}`, `**${t("Дата")}:** ${r.date}`, `**${t("Модель")}:** ${t(r.model || "локальный анализатор правил (без LLM, офлайн)")}`, `**${t("Версия агента")}:** web-1.0`] });
+  B.push({ t: "h3", x: t("Как агент нарезал требования") }, { t: "table", head: [t("ID в отчёте"), t("ID в документе"), t("Формулировка"), t("Статус")], rows: r.reqs.map((q) => [q.id, q.doc_id || t("нет (присвоен агентом)"), q.quote.length > 140 ? q.quote.slice(0, 139) + "…" : q.quote, q.issues.length ? "❌" : "✅"]) });
+  B.push({ t: "h3", x: t("Сводка") }, { t: "list", items: [`${t("Требований")}: **${r.reqs.length}**`, `${t("С нарушениями")}: **${r.bad}**`, `${t("Критичных дефектов")}: **${r.crit.length}**`] });
+  B.push({ t: "h3", x: t("Итог") }, { t: "p", x: `**${t("Начинать разработку и тестирование по документу")}: ${t(r.can ? "можно" : "нельзя без доработки")}.**` });
+  if (r.priority.length) B.push({ t: "p", x: `**${t("Исправить в первую очередь")}:**` }, { t: "olist", items: r.priority.map((p) => pri(p, t)) });
+  return B;
+}
+const inl = (x) => esc(x).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+const cellMd = (x) => String(x).replace(/\s+/g, " ").replace(/\|/g, "\\|");
+function toMd(r, l = LANG) {
+  return blocks(r, l).map((b) => ({
+    h1: () => "# " + b.x + "\n", h2: () => "\n## " + b.x + "\n", h3: () => "\n### " + b.x + "\n", banner: () => "**" + b.x + ".** " + b.y + "\n", p: () => b.x + "\n", note: () => "> " + b.x + "\n",
+    pre: () => "```\n" + b.x + "\n```\n", list: () => b.items.map((i) => "- " + i).join("\n") + "\n", olist: () => b.items.map((i, n) => `${n + 1}. ${i}`).join("\n") + "\n",
+    table: () => `| ${b.head.join(" | ")} |\n|${b.head.map(() => "---").join("|")}|\n` + b.rows.map((w) => "| " + w.map(cellMd).join(" | ") + " |").join("\n") + "\n",
+    reqs: () => b.items.map((q) => `**${q.id}${q.doc ? " (" + q.doc + ")" : ""}**\n> ${cellMd(q.quote)}\n\n` + q.issues.map((i) => `- **${i.sev} · ${i.crit}:** ${i.problem}. ${b.fixL}: ${i.fix}`).join("\n") + "\n").join("\n")
+  }[b.t]())).join("\n");
+}
+function toHtml(r, l = LANG) {
+  return blocks(r, l).map((b) => ({
+    h1: () => `<h1>${esc(b.x)}</h1>`, h2: () => `<h2>${esc(b.x)}</h2>`, h3: () => `<h3>${esc(b.x)}</h3>`, banner: () => `<div class="vd ${b.cls}"><b>${esc(b.x)}.</b> ${esc(b.y)}</div>`,
+    p: () => `<p>${inl(b.x)}</p>`, note: () => `<p><i>${esc(b.x)}</i></p>`, pre: () => `<pre>${esc(b.x)}</pre>`,
+    list: () => "<ul>" + b.items.map((i) => `<li>${inl(i)}</li>`).join("") + "</ul>", olist: () => "<ol>" + b.items.map((i) => `<li>${inl(i)}</li>`).join("") + "</ol>",
+    table: () => `<table><tr>${b.head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr>` + b.rows.map((w) => "<tr>" + w.map((c) => `<td>${esc(c)}</td>`).join("") + "</tr>").join("") + "</table>",
+    reqs: () => b.items.map((q) => `<div class="rq bad"><b>${q.id}${q.doc ? " · " + esc(q.doc) : ""}</b><blockquote>${esc(q.quote)}</blockquote>${q.issues.map((i) => `<div><span class="t ${i.c}">${esc(i.sev)}</span><b>${esc(i.crit)}:</b> ${esc(i.problem)}. <i>${esc(b.fixL)}: ${esc(i.fix)}</i></div>`).join("")}</div>`).join("")
+  }[b.t]())).join("\n");
+}
+const REPCSS = ".rp{font-size:14px;line-height:1.55;max-width:860px}.rp h1{font-size:22px;margin-bottom:12px}.rp h2{font-size:16px;margin:22px 0 8px;color:#005C38}.rp table{width:100%;border-collapse:collapse;font-size:13px;margin:6px 0}.rp th,.rp td{border:1px solid #DCE5E1;padding:6px 10px;text-align:left;vertical-align:top}.rp th{background:#E6F4EE}.rp .vd{padding:14px 16px;border-radius:12px;margin-bottom:6px}.rp .ok{background:#E6F4EE}.rp .no{background:#FDECEA}.rp .rq{border:1px solid #DCE5E1;border-left:4px solid #007B4B;border-radius:10px;padding:10px 14px;margin:8px 0;break-inside:avoid}.rp .rq.bad{border-left-color:#B3261E}.rp blockquote{margin:4px 0 6px;color:#333}.rp .t{display:inline-block;padding:0 7px;border-radius:5px;font-size:11px;font-weight:800;color:#fff;margin-right:6px}.rp .k{background:#B3261E}.rp .v{background:#C77700}.rp .z{background:#6B7B74}.rp li{margin:3px 0 3px 20px}.rp .wr{background:#FFF4E0}.rp h3{font-size:14px;margin:14px 0 6px}.rp pre{white-space:pre-wrap;background:#F2F5F4;border:1px solid #DCE5E1;border-radius:10px;padding:12px;font:13px/1.5 inherit}";
+document.head.appendChild(Object.assign(document.createElement("style"), { textContent: REPCSS }));
+const htmlDoc = (r, l) => '<!DOCTYPE html><html lang="' + l + '"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + esc(TT("Отчёт о проверке требований", null, l)) + "</title><style>body{font-family:'Segoe UI',Arial,sans-serif;margin:24px auto;max-width:860px;padding:0 16px;color:#18231E}" + REPCSS + '</style></head><body><article class="rp">' + toHtml(r, l) + "</article></body></html>";
+function showRes(r) { curRep = r; $("norep").hidden = true; $("v-check").classList.add("has-rep"); $("repbar").hidden = false; $("repbody").innerHTML = '<article class="rp">' + toHtml(r) + "</article>"; }
+const needRep = () => { if (!curRep) { fail(new UE("Отчёта пока нет", "Сначала проведите проверку.")); return false; } return true; };
+$("rmd").onclick = () => needRep() && download(toMd(curRep, $("dlang").value), "report-" + $("dlang").value + ".md", "text/markdown");
+$("rhtml").onclick = () => needRep() && download(htmlDoc(curRep, $("dlang").value), "report-" + $("dlang").value + ".html", "text/html");
+$("rdoc").onclick = () => needRep() && download(htmlDoc(curRep, $("dlang").value), "report-" + $("dlang").value + ".doc", "application/msword");
+$("rpdf").onclick = () => needRep() && window.print();
+$("rcp").onclick = async () => {
+  if (!needRep()) return;
+  const md = toMd(curRep, $("dlang").value);
+  try { await navigator.clipboard.writeText(md); } catch { const x = document.createElement("textarea"); x.value = md; document.body.appendChild(x); x.select(); try { document.execCommand("copy"); } catch {} x.remove(); }
+  $("rcp").firstChild.nodeValue = T("Скопировано ✓"); setTimeout(() => ($("rcp").firstChild.nodeValue = T("Копировать текст")), 1800);
+};
+
+function renderHist() {
+  const h = store.get("bcc.history", []);
+  $("hist").innerHTML = h.length ? h.map((x) => `<div class="h"><div><b>${esc(T(x.name))}</b><small>${esc(x.date)} · ${esc(TT("требований: {0}, с нарушениями: {1}, критичных: {2}", [x.total, x.bad, x.crit]))}</small></div><span>${x.res ? `<button class="btn" data-op="${x.id}">${T("Открыть")}</button> ` : ""}<button class="btn" data-dl="${x.id}">.md</button> <button class="btn" data-rm="${x.id}">${T("Удалить")}</button></span></div>`).join("") : `<p class="note">${T("Пока пусто. Проведите первую проверку.")}</p>`;
+  $("hist").querySelectorAll("[data-op]").forEach((b) => (b.onclick = () => { const x = h.find((i) => String(i.id) === b.dataset.op); if (x) { showRes(x.res); show("report"); } }));
+  $("hist").querySelectorAll("[data-dl]").forEach((b) => (b.onclick = () => { const x = h.find((i) => String(i.id) === b.dataset.dl); if (x) download(x.res ? toMd(x.res, LANG) : x.md, "report-" + x.id + ".md", "text/markdown"); }));
+  $("hist").querySelectorAll("[data-rm]").forEach((b) => (b.onclick = () => { store.set("bcc.history", h.filter((i) => String(i.id) !== b.dataset.rm)); renderHist(); }));
+}
+applyLang(LANG);
+badge(); flush();
+$("text").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) $("run").click(); });
+show("check");
+</script>
+</body>
+</html>
